@@ -15,3 +15,44 @@ test('normalization precedes validation, not after',()=>{const p=runPipeline(ord
 test('no-drop invalid mode intentionally keeps invalid facts',()=>{const p=runPipeline(orders,customers,{dropInvalid:false});assert.ok(p.nodes.at(-1).profile.invalidCells>0);assert.equal(p.nodes.at(-1).dataset.rows.find(r=>r.order_id==='O-104').line_total,null)});
 
 test('spreadsheet safe export neutralizes formula-like strings',()=>{const ds=parseCSV('id,text\n1,=2+2\n2,-45');const rows=parseCSV(toSpreadsheetCSV(ds)).rows;assert.equal(rows[0].text,"'=2+2");assert.equal(rows[1].text,'-45')});
+
+test('explicit all-empty records are retained, while empty lines are ignored',()=>{
+ const parsed=parseCSV('a,b\n,\n\n"",""\n');
+ assert.deepEqual(parsed.rows,[{a:'',b:''},{a:'',b:''}]);
+ const sample=parseCSV('order_id,customer_id,order_date,quantity,unit_price,status\n,,,,,\n');
+ assert.equal(runPipeline(sample,customers).rejects[0].record,1);
+});
+test('row lineage traces cleaned source positions and unmatched left joins',()=>{
+ const p=runPipeline(orders,customers);
+ const out=p.nodes.at(-1).dataset.rows;
+ assert.equal(p.rowLineage.length,out.length);
+ for(const [i,l] of p.rowLineage.entries()){
+   assert.equal(l.martRecord,i+1);
+   assert.equal(orders.rows[l.orderRecord-1].order_id.trim(),out[i].order_id);
+   if(l.customerRecord!==null)assert.equal(customers.rows[l.customerRecord-1].customer_id.trim(),out[i].customer_id);
+   else assert.equal(out[i].join_status,'unmatched');
+ }
+ assert.deepEqual(report(p).rowLineage,p.rowLineage);
+});
+test('lineage distinguishes join fanout and strict join blocks without fabricated rows',()=>{
+ const blocked=runPipeline(orders,customers,{dedupe:false});
+ assert.deepEqual(blocked.rowLineage,[]);
+ const p=runPipeline(orders,customers,{dedupe:false,strictJoin:false});
+ const repeated=p.rowLineage.filter(l=>l.customerId==='C-002');
+ assert.ok(repeated.length>=2);
+ assert.ok(repeated.some(l=>repeated.some(m=>m.orderRecord===l.orderRecord&&m.customerRecord!==l.customerRecord)));
+});
+test('duplicate quarantine identifies original rejected and retained records',()=>{
+ const p=runPipeline(orders,customers);
+ for(const reject of p.rejects.filter(r=>r.reason.includes('Duplicate'))){
+   const ds=reject.stage.startsWith('Orders')?orders:customers;
+   const key=reject.stage.startsWith('Orders')?'order_id':'customer_id';
+   assert.ok(reject.record>reject.retainedRecord);
+   assert.equal(ds.rows[reject.record-1][key].trim(),reject.key);
+   assert.equal(ds.rows[reject.retainedRecord-1][key].trim(),reject.key);
+ }
+});
+test('CSV-safe header neutralization preserves values even when escaped names collide',()=>{
+ const csv=toSpreadsheetCSV({columns:['=x',"'=x"],rows:[{'=x':'first',"'=x":'second'}]});
+ assert.equal(csv,"'=x,'=x\r\nfirst,second\r\n");
+});

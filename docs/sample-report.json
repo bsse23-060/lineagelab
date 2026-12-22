@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "options": {
     "trim": true,
     "normalizeStatus": true,
@@ -439,7 +439,8 @@
     },
     {
       "stage": "Orders clean",
-      "record": null,
+      "record": 4,
+      "retainedRecord": 3,
       "key": "O-103",
       "reason": "Duplicate key (first retained)"
     },
@@ -451,7 +452,8 @@
     },
     {
       "stage": "Customers clean",
-      "record": null,
+      "record": 3,
+      "retainedRecord": 2,
       "key": "C-002",
       "reason": "Duplicate key (first retained)"
     }
@@ -498,5 +500,95 @@
       "orders.customer_id",
       "customers.customer_id"
     ]
-  }
+  },
+  "rowLineage": [
+    {
+      "martRecord": 1,
+      "orderRecord": 1,
+      "customerRecord": 1,
+      "orderId": "O-101",
+      "customerId": "C-001",
+      "joinStatus": "matched"
+    },
+    {
+      "martRecord": 2,
+      "orderRecord": 2,
+      "customerRecord": 2,
+      "orderId": "O-102",
+      "customerId": "C-002",
+      "joinStatus": "matched"
+    },
+    {
+      "martRecord": 3,
+      "orderRecord": 3,
+      "customerRecord": 4,
+      "orderId": "O-103",
+      "customerId": "C-003",
+      "joinStatus": "matched"
+    },
+    {
+      "martRecord": 4,
+      "orderRecord": 7,
+      "customerRecord": 6,
+      "orderId": "O-106",
+      "customerId": "C-005",
+      "joinStatus": "matched"
+    },
+    {
+      "martRecord": 5,
+      "orderRecord": 8,
+      "customerRecord": null,
+      "orderId": "O-107",
+      "customerId": "C-999",
+      "joinStatus": "unmatched"
+    },
+    {
+      "martRecord": 6,
+      "orderRecord": 10,
+      "customerRecord": 4,
+      "orderId": "O-109",
+      "customerId": "C-003",
+      "joinStatus": "matched"
+    },
+    {
+      "martRecord": 7,
+      "orderRecord": 11,
+      "customerRecord": 5,
+      "orderId": "O-110",
+      "customerId": "C-004",
+      "joinStatus": "matched"
+    },
+    {
+      "martRecord": 8,
+      "orderRecord": 13,
+      "customerRecord": 6,
+      "orderId": "O-112",
+      "customerId": "C-005",
+      "joinStatus": "matched"
+    },
+    {
+      "martRecord": 9,
+      "orderRecord": 14,
+      "customerRecord": 2,
+      "orderId": "O-113",
+      "customerId": "C-002",
+      "joinStatus": "matched"
+    },
+    {
+      "martRecord": 10,
+      "orderRecord": 15,
+      "customerRecord": 5,
+      "orderId": "O-114",
+      "customerId": "C-004",
+      "joinStatus": "matched"
+    },
+    {
+      "martRecord": 11,
+      "orderRecord": 16,
+      "customerRecord": 4,
+      "orderId": "O-115",
+      "customerId": "C-003",
+      "joinStatus": "matched"
+    }
+  ]
 }

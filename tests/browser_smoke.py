@@ -28,7 +28,12 @@ try:
         expect(page.get_by_role('columnheader',name='Contract violations')).to_be_visible()
         page.get_by_role('button',name='Column lineage').click()
         expect(page.get_by_text('orders.quantity + orders.unit_price',exact=True)).to_be_visible()
+        page.get_by_role('button',name='Row lineage').click()
+        page.get_by_role('searchbox',name='Filter row lineage').fill('C-999')
+        expect(page.locator('tbody tr')).to_have_count(1)
+        expect(page.locator('tbody tr')).to_contain_text('unmatched')
         page.get_by_role('button',name='Quarantine').click()
+        expect(page.get_by_role('columnheader',name='Retained record')).to_be_visible()
         expect(page.get_by_text('Duplicate key (first retained)').first).to_be_visible()
         page.locator('[data-option="dedupe"]').uncheck()
         page.get_by_role('button',name='Run pipeline').click()
@@ -46,6 +51,7 @@ try:
         with page.expect_download() as pending:
             page.locator('#export-report').click()
         report = json.loads(Path(pending.value.path()).read_text())
+        assert len(report['rowLineage'])==11 and any(r['customerRecord'] is None for r in report['rowLineage'])
         assert report['join']['outputRows']==11 and report['join']['unmatched']==1 and len(report['rejections'])==7
         with page.expect_download() as pending:
             page.locator('#export-mart').click()

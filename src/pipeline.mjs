@@ -7,7 +7,7 @@ export function parseCSV(text){
   const records=[]; let row=[], field='', quote=false, afterQuote=false;
   text=String(text).replace(/^\uFEFF/,'');
   const pushField=()=>{row.push(field);field='';afterQuote=false};
-  const pushRow=()=>{pushField(); if(row.some(v=>v.trim()!==''))records.push(row);row=[]};
+  const pushRow=()=>{const hasRecord=row.length>0||field.length>0||afterQuote;pushField();if(hasRecord)records.push(row);row=[]};
   for(let i=0;i<text.length;i++){
     const c=text[i];
     if(quote){if(c==='"'){if(text[i+1]==='"'){field+='"';i++}else{quote=false;afterQuote=true}}else field+=c;continue}
@@ -56,11 +56,12 @@ export const DEFAULT_OPTIONS = {trim:true,normalizeStatus:true,dropInvalid:true,
 function clone(ds){return {columns:[...ds.columns],rows:ds.rows.map(r=>({...r}))}}
 function clean(source,contract,key,options,stage){
  const data=clone(source),rejections=[],changes=[];
+ const records=new Map(data.rows.map((r,i)=>[r,i+1]));
  if(options.trim){let count=0;for(const r of data.rows)for(const c of data.columns){const v=r[c];if(typeof v==='string'&&v!==v.trim()){r[c]=v.trim();count++}}changes.push({label:'Trimmed cells',count})}
  if(options.normalizeStatus&&data.columns.includes('status')){let count=0;for(const r of data.rows){const n=String(r.status).toLowerCase();if(r.status!==n){r.status=n;count++}}changes.push({label:'Normalized status',count})}
- if(options.dropInvalid){data.rows=data.rows.filter((r,i)=>{const bad=Object.keys(contract).filter(c=>!validValue(r[c],contract[c]));if(bad.length){rejections.push({stage,record:i+1,key:r[key]??'',reason:'Invalid: '+bad.join(', ')});return false}return true});changes.push({label:'Quarantined invalid records',count:rejections.length})}
- if(options.dedupe){const keys=new Set(),before=data.rows.length;data.rows=data.rows.filter(r=>{if(isBlank(r[key]))return true;if(keys.has(r[key])){rejections.push({stage,record:null,key:r[key],reason:'Duplicate key (first retained)'});return false}keys.add(r[key]);return true});changes.push({label:'Removed duplicate keys',count:before-data.rows.length})}
- return {data,rejections,changes};
+ if(options.dropInvalid){data.rows=data.rows.filter((r,i)=>{const bad=Object.keys(contract).filter(c=>!validValue(r[c],contract[c]));if(bad.length){rejections.push({stage,record:records.get(r),key:r[key]??'',reason:'Invalid: '+bad.join(', ')});return false}return true});changes.push({label:'Quarantined invalid records',count:rejections.length})}
+ if(options.dedupe){const keys=new Map(),before=data.rows.length;data.rows=data.rows.filter(r=>{if(isBlank(r[key]))return true;if(keys.has(r[key])){rejections.push({stage,record:records.get(r),retainedRecord:keys.get(r[key]),key:r[key],reason:'Duplicate key (first retained)'});return false}keys.set(r[key],records.get(r));return true});changes.push({label:'Removed duplicate keys',count:before-data.rows.length})}
+ return {data,rejections,changes,records};
 }
 export function runPipeline(orders,customers,opts={}){
  const options={...DEFAULT_OPTIONS,...opts},nodes=[],rejects=[];
@@ -75,7 +76,7 @@ export function runPipeline(orders,customers,opts={}){
  const groups=new Map();for(const r of cc.data.rows){if(isBlank(r.customer_id))continue;const list=groups.get(r.customer_id)||[];list.push(r);groups.set(r.customer_id,list)}
  const collisions=[...groups].filter(([,v])=>v.length>1).map(([key,v])=>({key,matches:v.length}));
  const col=['order_id','customer_id','order_date','quantity','unit_price','status','customer_name','region','line_total','join_status'];
- const joined={columns:col,rows:[]};
+ const joined={columns:col,rows:[]}, rowLineage=[];
  const fanout=oc.data.rows.reduce((s,r)=>s+Math.max(1,groups.get(r.customer_id)?.length||0),0);
  let unmatched=0,error=null;
  if(collisions.length&&options.strictJoin)error='Join blocked: customer key is not unique. Enable deduplication or disable the guard to inspect fanout.';
@@ -83,17 +84,19 @@ export function runPipeline(orders,customers,opts={}){
  else for(const r of oc.data.rows){const matches=groups.get(r.customer_id)||[];if(!matches.length)unmatched++;for(const m of matches.length?matches:[null]){
  const cents=Number(r.quantity)*Number(r.unit_price)*100;
  const total=validValue(r.quantity,'positiveInteger')&&validValue(r.unit_price,'nonnegativeNumber')&&Number.isFinite(cents)&&Math.abs(cents)<=Number.MAX_SAFE_INTEGER?Math.round(cents)/100:null;
+ rowLineage.push({martRecord:joined.rows.length+1,orderRecord:oc.records.get(r),customerRecord:m?cc.records.get(m):null,orderId:r.order_id??'',customerId:r.customer_id??'',joinStatus:m?'matched':'unmatched'});
  joined.rows.push(Object.fromEntries(col.map(k=>[k,k==='customer_name'||k==='region'?m?.[k]??null:k==='line_total'?total:k==='join_status'?m?'matched':'unmatched':r[k]])));
  }}
  const final=add('mart','Order mart',joined,CONTRACTS.orders,'order_id',['orders_clean','customers_clean'],[{label:'Projected output rows',count:fanout},{label:'Unmatched order rows',count:unmatched}],error);
  const lineage=Object.fromEntries(col.map(k=>[k,k==='customer_name'||k==='region'?['customers.'+k]:k==='line_total'?['orders.quantity','orders.unit_price']:k==='join_status'?['orders.customer_id','customers.customer_id']:['orders.'+k]]));
- return {version:1,options,nodes,rejects,join:{collisions,projectedRows:fanout,leftRows:oc.data.rows.length,outputRows:final.profile.rows,unmatched,inputExpansion:oc.data.rows.length?fanout/oc.data.rows.length:0,error},lineage};
+ return {version:2,options,nodes,rejects,rowLineage,join:{collisions,projectedRows:fanout,leftRows:oc.data.rows.length,outputRows:final.profile.rows,unmatched,inputExpansion:oc.data.rows.length?fanout/oc.data.rows.length:0,error},lineage};
 }
-export function report(p){return {version:p.version,options:p.options,stages:p.nodes.map(({id,label,parents,profile,changes,error})=>({id,label,parents,profile,changes,error})),rejections:p.rejects,join:p.join,lineage:p.lineage}}
+export function report(p){return {version:p.version,options:p.options,stages:p.nodes.map(({id,label,parents,profile,changes,error})=>({id,label,parents,profile,changes,error})),rejections:p.rejects,join:p.join,lineage:p.lineage,rowLineage:p.rowLineage}}
 export function toCSV(ds){const escape=v=>{const s=v==null?'':String(v);return /[",\r\n]/.test(s)?'"'+s.replaceAll('"','""')+'"':s};return [ds.columns.map(escape).join(','),...ds.rows.map(r=>ds.columns.map(c=>escape(r[c])).join(','))].join('\r\n')+'\r\n'}
 
 // Prevent spreadsheet formula evaluation for text in exported mart files.
 export function toSpreadsheetCSV(ds){
  const neutralize=v=>typeof v==='string'&&/^[\s]*[=+@-]/.test(v)&&!number(v)?"'"+v:v;
- return toCSV({columns:ds.columns.map(neutralize),rows:ds.rows.map(r=>Object.fromEntries(ds.columns.map(c=>[neutralize(c),neutralize(r[c])])))});
+ const escape=v=>{const s=v==null?'':String(neutralize(v));return /[",\r\n]/.test(s)?'"'+s.replaceAll('"','""')+'"':s};
+ return [ds.columns.map(escape).join(','),...ds.rows.map(r=>ds.columns.map(c=>escape(r[c])).join(','))].join('\r\n')+'\r\n';
 }

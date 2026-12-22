@@ -31,11 +31,13 @@ The included sample has 16 order records and 7 customer records, with intentiona
 | Unmatched orders preserved by left join | 1 |
 | Projected join expansion | 1.00× |
 
+Open **Row lineage** and filter for C-999 to see the unmatched mart record and its original order record number. Each output row maps to its order record and, if matched, its exact customer record; fanout produces separate mappings instead of losing provenance. The JSON report (schema version 2) includes these mappings for every output row. Record numbers are one-based logical CSV records after the header, not physical line numbers; quoted newlines do not advance the record number. The quarantine inspector identifies both rejected source records and the retained record when deduplication removes a duplicate.
+
 Try disabling **Deduplicate keys** while the cardinality guard is enabled: the join blocks when the cleaned customer key has duplicates. Disable the guard to see explicit many-to-many fanout (the report records projected expansion and colliding keys). The guard is intentional because an order-to-customer mart should be many-to-one. A hard projected-row limit also prevents accidental huge materialization.
 
 ## Data contracts
 
-CSV input is UTF-8, with a unique nonempty header and a consistent number of fields. Quoted fields, quoted newlines, escaped quotes, LF/CRLF and a UTF-8 BOM are supported. Blank records are ignored.
+CSV input is UTF-8, with a unique nonempty header and a consistent number of fields. Quoted fields, quoted newlines, escaped quotes, LF/CRLF and a UTF-8 BOM are supported. Empty physical lines are ignored, but explicit empty fields such as a comma-delimited all-null record are kept and can be quarantined.
 
 | Orders | Contract |
 | --- | --- |
@@ -62,7 +64,7 @@ flowchart LR
   M --> P[Column lineage and data export]
 ```
 
-- **src/pipeline.mjs**: pure functions for CSV parsing, profiling, constraints, normalization, deterministic deduplication, indexed left join, column lineage and serialization. The customer-key index makes matching linear in source rows plus output cardinality. The profile records per-field empties, distinct counts, inferred types, contract violations and numeric ranges.
+- **src/pipeline.mjs**: pure functions for CSV parsing, profiling, constraints, normalization, deterministic deduplication, indexed left join, column and row lineage and serialization. The customer-key index makes matching linear in source rows plus output cardinality. The profile records per-field empties, distinct counts, inferred types, contract violations and numeric ranges.
 - **src/app.mjs**, **index.html**, **style.css**: zero-runtime-dependency static frontend. Data inserted via text nodes, not raw HTML. Each step holds its own immutable snapshot and profile with explicit dependency IDs.
 - **scripts/report.mjs**: Node CLI reproducing the default browser pipeline.
 - **scripts/serve.mjs**: allowlisted local server bound to loopback.

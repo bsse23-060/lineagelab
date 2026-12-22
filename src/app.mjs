@@ -33,13 +33,19 @@ function inspect(n){
  }else if(tab==='profile'){box.append(table(['Column','Inferred type','Nulls','Distinct','Contract violations','Min','Max'],n.profile.fields.map(r=>[r.name,r.type,r.nulls,r.distinct,r.invalid,r.min,r.max])))}
  else if(tab==='changes'){box.append(element('p','Upstream: '+(n.parents.join(', ')||'Original CSV'),'hint'),table(['Operation','Affected records / cells'],n.changes.map(r=>[r.label,r.count])))}
  else if(tab==='lineage'){box.append(element('p','Output columns trace to explicit source fields. Derived values use named dependencies.','hint'),table(['Mart field','Source lineage'],Object.entries(p.lineage).map(([k,v])=>[k,v.join(' + ')])))}
- else{box.append(element('p','Dropped records from both clean stages, with explicit reason.','hint'),table(['Stage','Source record','Key','Reason'],p.rejects.slice(0,100).map(r=>[r.stage,r.record,r.key,r.reason])))}
+ else if(tab==='rows'){
+ const cap=element('div',undefined,'table-caption'),count=element('span'),search=element('input',undefined,'search');
+ search.type='search';search.placeholder='Filter order or customer ID';search.setAttribute('aria-label','Filter row lineage');cap.append(count,search);
+ const out=element('div');box.append(element('p','Trace each mart row to its original source record, excluding the CSV header. A blank customer record means the left join found no match.','hint'),cap,out);
+ const draw=()=>{const q=search.value.toLowerCase();const rows=p.rowLineage.filter(r=>[r.orderId,r.customerId].some(v=>String(v).toLowerCase().includes(q)));count.textContent=rows.length+' matching / first '+Math.min(100,rows.length)+' shown';out.replaceChildren(table(['Mart record','Order record','Customer record','Order ID','Customer ID','Join status'],rows.slice(0,100).map(r=>[r.martRecord,r.orderRecord,r.customerRecord,r.orderId,r.customerId,r.joinStatus])))};
+ search.oninput=draw;draw();
+ }else{box.append(element('p','Dropped records from both clean stages. Source record numbers exclude the header; duplicate rows point to the retained source record.','hint'),table(['Stage','Source record','Retained record','Key','Reason'],p.rejects.slice(0,100).map(r=>[r.stage,r.record,r.retainedRecord??null,r.key,r.reason])))}
 }
 function download(text,name,mime){const a=element('a');const url=URL.createObjectURL(new Blob([text],{type:mime}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 for(const n of ['orders','customers'])$('#'+n+'-file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>2*1024*1024)throw Error('CSV must be at most 2 MB');sources[n]=parseCSV(await f.text());$('#'+n+'-name').textContent=f.name;run()}catch(err){$('#error').textContent=err.message}};
 $('#reset').onclick=()=>reset().catch(e=>$('#error').textContent=e.message);
 $('#run').onclick=run;
-for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;render()};
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;if(pipeline)render()};
 $('#export-report').onclick=()=>download(JSON.stringify(report(pipeline),null,2),'lineagelab-report.json','application/json');
 $('#export-mart').onclick=()=>download(toSpreadsheetCSV(pipeline.nodes.at(-1).dataset),'lineagelab-mart.csv','text/csv');
 reset().catch(e=>$('#error').textContent=e.message);
