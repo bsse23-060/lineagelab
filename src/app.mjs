@@ -1,15 +1,24 @@
 import {parseCSV,runPipeline,report,toSpreadsheetCSV,DEFAULT_OPTIONS} from './pipeline.mjs';
 const $=s=>document.querySelector(s);
-let sources={}, pipeline, selected='mart',tab='preview', filter='';
+let sources={}, pipeline, selected='mart',tab='preview', filter='', dirty=true, busy=false;
 const element=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
 const opts=()=>Object.fromEntries([...document.querySelectorAll('[data-option]')].map(e=>[e.dataset.option,e.checked]));
+function syncControls(){
+ for(const id of ['reset','orders-file','customers-file','run'])$('#'+id).disabled=busy
+ for(const e of document.querySelectorAll('[data-option]'))e.disabled=busy
+ $('#export-report').disabled=busy||dirty||!pipeline
+ $('#export-mart').disabled=busy||dirty||!pipeline||Boolean(pipeline?.join.error)
+}
+function markDirty(){
+ dirty=true;$('#run-state').textContent='Settings changed. Run the pipeline to refresh the displayed results and unlock exports.';syncControls()
+}
 async function reset(){
  const [o,c]=await Promise.all(['orders','customers'].map(n=>fetch('./data/'+n+'.csv').then(r=>{if(!r.ok)throw Error('Sample unavailable');return r.text()})));
  sources={orders:parseCSV(o),customers:parseCSV(c)};
  for(const n of ['orders','customers']){$('#'+n+'-name').textContent=n+'.csv · sample';$('#'+n+'-file').value=''}
- for(const e of document.querySelectorAll('[data-option]'))e.checked=DEFAULT_OPTIONS[e.dataset.option]; selected='mart';run();
+ for(const e of document.querySelectorAll('[data-option]'))e.checked=DEFAULT_OPTIONS[e.dataset.option]; selected='mart';tab='preview';filter='';run();
 }
-function run(){try{pipeline=runPipeline(sources.orders,sources.customers,opts());$('#error').textContent='';render()}catch(e){$('#error').textContent=e.message;pipeline=null;$('#metrics').replaceChildren();$('#graph-nodes').replaceChildren();$('#alerts').replaceChildren();$('#inspector').replaceChildren(element('p','Fix the CSV or contract, then run again.','hint'));$('#export-report').disabled=true;$('#export-mart').disabled=true;}}
+function run(){try{pipeline=runPipeline(sources.orders,sources.customers,opts());dirty=false;$('#run-state').textContent='Results reflect the current inputs and settings.';$('#error').textContent='';render()}catch(e){dirty=true;$('#run-state').textContent='No current result. Correct the input and rerun.';$('#error').textContent=e.message;pipeline=null;$('#metrics').replaceChildren();$('#graph-nodes').replaceChildren();$('#alerts').replaceChildren();$('#inspector').replaceChildren(element('p','Fix the CSV or contract, then run again.','hint'));$('#export-report').disabled=true;$('#export-mart').disabled=true;}}
 function render(){
  const p=pipeline,final=p.nodes.at(-1),original=p.nodes[0].profile;
  const values=[['Input orders',original.rows,'Source records'],['Clean order records',p.join.leftRows,'After transforms'],['Quarantined',p.rejects.length,'Across both sources'],['Mart rows',p.join.error?'Blocked':p.join.outputRows,p.join.error?'Cardinality guard':p.join.unmatched+' unmatched']];
@@ -20,7 +29,7 @@ function render(){
  const alert=node.error?node.error:node.id==='mart'?'Projected expansion: '+p.join.inputExpansion.toFixed(2)+'× · '+p.join.unmatched+' unmatched order record(s) · '+p.join.collisions.length+' colliding customer key(s).':node.profile.invalidCells+' invalid contract cells · '+node.profile.duplicateKeys.length+' duplicate key group(s) · '+node.profile.nullCells+' empty cells.';
  $('#alerts').replaceChildren(element('div',alert,'alert '+(!node.error&&!node.profile.invalidCells&&!node.profile.duplicateKeys.length&&!p.join.collisions.length?'ok':'')));
  for(const b of document.querySelectorAll('[data-tab]')){b.classList.toggle('active',b.dataset.tab===tab);b.setAttribute('aria-pressed',String(b.dataset.tab===tab))}
- inspect(node);$('#export-report').disabled=false;$('#export-mart').disabled=Boolean(p.join.error);
+ inspect(node);syncControls();
 }
 function table(columns,rows){
  const div=element('div',undefined,'table-scroll');const t=element('table');const thead=element('thead'),tr=element('tr');for(const c of columns)tr.append(element('th',c));thead.append(tr);const tbody=element('tbody');for(const r of rows){const row=element('tr');for(const v of r){const missing=v==null||v==='';row.append(element('td',missing?'∅':v,missing?'missing':''))}tbody.append(row)}t.append(thead,tbody);div.append(t);return div;
@@ -42,10 +51,24 @@ function inspect(n){
  }else{box.append(element('p','Dropped records from both clean stages. Source record numbers exclude the header; duplicate rows point to the retained source record.','hint'),table(['Stage','Source record','Retained record','Key','Reason'],p.rejects.slice(0,100).map(r=>[r.stage,r.record,r.retainedRecord??null,r.key,r.reason])))}
 }
 function download(text,name,mime){const a=element('a');const url=URL.createObjectURL(new Blob([text],{type:mime}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-for(const n of ['orders','customers'])$('#'+n+'-file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>2*1024*1024)throw Error('CSV must be at most 2 MB');sources[n]=parseCSV(await f.text());$('#'+n+'-name').textContent=f.name;run()}catch(err){$('#error').textContent=err.message}};
-$('#reset').onclick=()=>reset().catch(e=>$('#error').textContent=e.message);
+async function load(task){
+ if(busy)return
+ busy=true;syncControls()
+ try{await task()}catch(err){$('#error').textContent=err.message+' Previous data was retained.'}
+ finally{busy=false;syncControls()}
+}
+for(const n of ['orders','customers'])$('#'+n+'-file').onchange=e=>{
+ const f=e.target.files[0];if(!f)return
+ load(async()=>{try{
+  if(f.size>2*1024*1024)throw Error('CSV must be at most 2 MB')
+  const parsed=parseCSV(await f.text())
+  sources[n]=parsed;$('#'+n+'-name').textContent=f.name;run()
+ }finally{e.target.value=''}})
+}
+for(const e of document.querySelectorAll('[data-option]'))e.onchange=markDirty
+$('#reset').onclick=()=>load(reset);
 $('#run').onclick=run;
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;if(pipeline)render()};
 $('#export-report').onclick=()=>download(JSON.stringify(report(pipeline),null,2),'lineagelab-report.json','application/json');
 $('#export-mart').onclick=()=>download(toSpreadsheetCSV(pipeline.nodes.at(-1).dataset),'lineagelab-mart.csv','text/csv');
-reset().catch(e=>$('#error').textContent=e.message);
+load(reset);

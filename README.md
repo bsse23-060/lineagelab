@@ -97,3 +97,6 @@ This is a bounded, illustrative, in-memory pipeline, not a production warehouse 
 Uploaded data stays in page memory, with no API calls. Use synthetic or authorized files only; downloaded reports may contain input key values. Mart CSV exports neutralize formula-like strings before spreadsheet use. Samples are entirely invented.
 
 Built as an AI-assisted portfolio project, with generated implementation and synthetic fixtures, independently executed tests and documented limitations. UI draws inspiration from visual ETL and data-preparation workbenches but uses its own visual identity.
+
+### Professional practice: tests, not just transformations
+The [dbt data-test reference](https://docs.getdbt.com/docs/build/data-tests) provides a useful professional parallel: not_null, unique, accepted_values and relationships tests correspond broadly to required fields, entity-key uniqueness, supported categories and referential integrity. Here, the relationship check is explicitly diagnostic: an unmatched order is preserved by the left join rather than treated as a fatal condition. The interface labels unapplied configuration edits and disables export until a new run; source loading is serialized, preventing overlapping file/sample requests from mixing inputs. The walkthrough in the app demonstrates both lineage and the fanout guard.
