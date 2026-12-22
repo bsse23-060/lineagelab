@@ -1,0 +1,502 @@
+{
+  "version": 1,
+  "options": {
+    "trim": true,
+    "normalizeStatus": true,
+    "dropInvalid": true,
+    "dedupe": true,
+    "strictJoin": true
+  },
+  "stages": [
+    {
+      "id": "orders",
+      "label": "Orders",
+      "parents": [],
+      "profile": {
+        "rows": 16,
+        "columns": 6,
+        "fields": [
+          {
+            "name": "order_id",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 15,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "customer_id",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 7,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "order_date",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 10,
+            "invalid": 1,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "quantity",
+            "type": "integer",
+            "nulls": 1,
+            "distinct": 7,
+            "invalid": 2,
+            "min": 0,
+            "max": 11
+          },
+          {
+            "name": "unit_price",
+            "type": "number",
+            "nulls": 0,
+            "distinct": 13,
+            "invalid": 1,
+            "min": -2,
+            "max": 25
+          },
+          {
+            "name": "status",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 6,
+            "invalid": 4,
+            "min": null,
+            "max": null
+          }
+        ],
+        "duplicateRows": 0,
+        "duplicateKeys": [
+          {
+            "value": "O-103",
+            "count": 2
+          }
+        ],
+        "blankKeys": 0,
+        "missingColumns": [],
+        "invalidCells": 8,
+        "nullCells": 1
+      },
+      "changes": [],
+      "error": null
+    },
+    {
+      "id": "customers",
+      "label": "Customers",
+      "parents": [],
+      "profile": {
+        "rows": 7,
+        "columns": 3,
+        "fields": [
+          {
+            "name": "customer_id",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 6,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "customer_name",
+            "type": "text",
+            "nulls": 1,
+            "distinct": 5,
+            "invalid": 1,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "region",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 5,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          }
+        ],
+        "duplicateRows": 0,
+        "duplicateKeys": [
+          {
+            "value": "C-002",
+            "count": 2
+          }
+        ],
+        "blankKeys": 0,
+        "missingColumns": [],
+        "invalidCells": 1,
+        "nullCells": 1
+      },
+      "changes": [],
+      "error": null
+    },
+    {
+      "id": "orders_clean",
+      "label": "Validate orders",
+      "parents": [
+        "orders"
+      ],
+      "profile": {
+        "rows": 11,
+        "columns": 6,
+        "fields": [
+          {
+            "name": "order_id",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 11,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "customer_id",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 6,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "order_date",
+            "type": "date",
+            "nulls": 0,
+            "distinct": 9,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "quantity",
+            "type": "integer",
+            "nulls": 0,
+            "distinct": 6,
+            "invalid": 0,
+            "min": 1,
+            "max": 11
+          },
+          {
+            "name": "unit_price",
+            "type": "number",
+            "nulls": 0,
+            "distinct": 11,
+            "invalid": 0,
+            "min": 1.5,
+            "max": 25
+          },
+          {
+            "name": "status",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 3,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          }
+        ],
+        "duplicateRows": 0,
+        "duplicateKeys": [],
+        "blankKeys": 0,
+        "missingColumns": [],
+        "invalidCells": 0,
+        "nullCells": 0
+      },
+      "changes": [
+        {
+          "label": "Trimmed cells",
+          "count": 2
+        },
+        {
+          "label": "Normalized status",
+          "count": 3
+        },
+        {
+          "label": "Quarantined invalid records",
+          "count": 4
+        },
+        {
+          "label": "Removed duplicate keys",
+          "count": 1
+        }
+      ],
+      "error": null
+    },
+    {
+      "id": "customers_clean",
+      "label": "Validate customers",
+      "parents": [
+        "customers"
+      ],
+      "profile": {
+        "rows": 5,
+        "columns": 3,
+        "fields": [
+          {
+            "name": "customer_id",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 5,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "customer_name",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 5,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "region",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 4,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          }
+        ],
+        "duplicateRows": 0,
+        "duplicateKeys": [],
+        "blankKeys": 0,
+        "missingColumns": [],
+        "invalidCells": 0,
+        "nullCells": 0
+      },
+      "changes": [
+        {
+          "label": "Trimmed cells",
+          "count": 1
+        },
+        {
+          "label": "Quarantined invalid records",
+          "count": 1
+        },
+        {
+          "label": "Removed duplicate keys",
+          "count": 1
+        }
+      ],
+      "error": null
+    },
+    {
+      "id": "mart",
+      "label": "Order mart",
+      "parents": [
+        "orders_clean",
+        "customers_clean"
+      ],
+      "profile": {
+        "rows": 11,
+        "columns": 10,
+        "fields": [
+          {
+            "name": "order_id",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 11,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "customer_id",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 6,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "order_date",
+            "type": "date",
+            "nulls": 0,
+            "distinct": 9,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "quantity",
+            "type": "integer",
+            "nulls": 0,
+            "distinct": 6,
+            "invalid": 0,
+            "min": 1,
+            "max": 11
+          },
+          {
+            "name": "unit_price",
+            "type": "number",
+            "nulls": 0,
+            "distinct": 11,
+            "invalid": 0,
+            "min": 1.5,
+            "max": 25
+          },
+          {
+            "name": "status",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 3,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "customer_name",
+            "type": "text",
+            "nulls": 1,
+            "distinct": 5,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "region",
+            "type": "text",
+            "nulls": 1,
+            "distinct": 4,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          },
+          {
+            "name": "line_total",
+            "type": "number",
+            "nulls": 0,
+            "distinct": 10,
+            "invalid": 0,
+            "min": 4.5,
+            "max": 99.55
+          },
+          {
+            "name": "join_status",
+            "type": "text",
+            "nulls": 0,
+            "distinct": 2,
+            "invalid": 0,
+            "min": null,
+            "max": null
+          }
+        ],
+        "duplicateRows": 0,
+        "duplicateKeys": [],
+        "blankKeys": 0,
+        "missingColumns": [],
+        "invalidCells": 0,
+        "nullCells": 2
+      },
+      "changes": [
+        {
+          "label": "Projected output rows",
+          "count": 11
+        },
+        {
+          "label": "Unmatched order rows",
+          "count": 1
+        }
+      ],
+      "error": null
+    }
+  ],
+  "rejections": [
+    {
+      "stage": "Orders clean",
+      "record": 5,
+      "key": "O-104",
+      "reason": "Invalid: quantity"
+    },
+    {
+      "stage": "Orders clean",
+      "record": 6,
+      "key": "O-105",
+      "reason": "Invalid: order_date"
+    },
+    {
+      "stage": "Orders clean",
+      "record": 9,
+      "key": "O-108",
+      "reason": "Invalid: unit_price"
+    },
+    {
+      "stage": "Orders clean",
+      "record": 12,
+      "key": "O-111",
+      "reason": "Invalid: quantity"
+    },
+    {
+      "stage": "Orders clean",
+      "record": null,
+      "key": "O-103",
+      "reason": "Duplicate key (first retained)"
+    },
+    {
+      "stage": "Customers clean",
+      "record": 7,
+      "key": "C-006",
+      "reason": "Invalid: customer_name"
+    },
+    {
+      "stage": "Customers clean",
+      "record": null,
+      "key": "C-002",
+      "reason": "Duplicate key (first retained)"
+    }
+  ],
+  "join": {
+    "collisions": [],
+    "projectedRows": 11,
+    "leftRows": 11,
+    "outputRows": 11,
+    "unmatched": 1,
+    "inputExpansion": 1,
+    "error": null
+  },
+  "lineage": {
+    "order_id": [
+      "orders.order_id"
+    ],
+    "customer_id": [
+      "orders.customer_id"
+    ],
+    "order_date": [
+      "orders.order_date"
+    ],
+    "quantity": [
+      "orders.quantity"
+    ],
+    "unit_price": [
+      "orders.unit_price"
+    ],
+    "status": [
+      "orders.status"
+    ],
+    "customer_name": [
+      "customers.customer_name"
+    ],
+    "region": [
+      "customers.region"
+    ],
+    "line_total": [
+      "orders.quantity",
+      "orders.unit_price"
+    ],
+    "join_status": [
+      "orders.customer_id",
+      "customers.customer_id"
+    ]
+  }
+}

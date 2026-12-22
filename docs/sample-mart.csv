@@ -1,0 +1,12 @@
+order_id,customer_id,order_date,quantity,unit_price,status,customer_name,region,line_total,join_status
+O-101,C-001,2026-01-02,2,12.50,paid,Alma Reed,North,25,matched
+O-102,C-002,2026-01-03,1,8.00,paid,Sana Grey,West,8,matched
+O-103,C-003,2026-01-03,4,3.75,pending,"Nova, Studio",East,15,matched
+O-106,C-005,2026-01-04,1,25,paid,Jun Park,North,25,matched
+O-107,C-999,2026-01-05,2,5.20,pending,,,10.4,unmatched
+O-109,C-003,2026-01-06,7,4.20,cancelled,"Nova, Studio",East,29.4,matched
+O-110,C-004,2026-01-07,2,9.99,paid,Merit Lane,South,19.98,matched
+O-112,C-005,2026-01-08,3,1.50,paid,Jun Park,North,4.5,matched
+O-113,C-002,2026-01-08,2,5.75,paid,Sana Grey,West,11.5,matched
+O-114,C-004,2026-01-09,1,10.00,pending,Merit Lane,South,10,matched
+O-115,C-003,2026-01-10,11,9.05,pending,"Nova, Studio",East,99.55,matched

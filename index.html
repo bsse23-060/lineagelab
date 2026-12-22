@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>LineageLab • Data pipeline workbench</title><link rel="icon" type="image/svg+xml" href="./assets/icon.svg"><link rel="stylesheet" href="./style.css"></head>
+<body>
+<header><a class="brand" href="./"><span class="logo">L</span> Lineage<span>Lab</span></a><span class="head-divider"></span><span class="workspace">SAMPLE WORKSPACE / RETAIL</span><span class="head-status"><i></i> Browser-local processing</span></header>
+<main>
+<section class="intro"><div><p class="eyebrow">DATA ENGINEERING &nbsp; / &nbsp; WORKBENCH 01</p><h1>From messy records<br>to a trusted <em>mart.</em></h1><p>Follow two source tables through a reproducible pipeline. Inspect data quality, quarantine bad records, and test join cardinality before publishing your output.</p></div><div class="intro-right"><span>PIPELINE CONTRACT</span><h3>Retail order mart</h3><p>Orders × Customers<br>Many-to-one left join</p><button id="reset">Load sample dataset ↺</button></div></section>
+<div class="metric-strip" id="metrics"></div>
+<section class="workbench">
+<aside class="control"><div class="panel-title"><span class="kicker">01</span><h2>Configure</h2></div><p class="hint">Upload CSVs matching the retail contract, or experiment with the sample.</p>
+<label class="upload">Orders CSV<input type="file" id="orders-file" accept=".csv,text/csv"><span id="orders-name">orders.csv · sample</span></label>
+<label class="upload">Customers CSV<input type="file" id="customers-file" accept=".csv,text/csv"><span id="customers-name">customers.csv · sample</span></label>
+<details class="contract"><summary>Required CSV columns</summary><p>Orders: order_id, customer_id, order_date (YYYY-MM-DD), quantity, unit_price, status (paid, pending, cancelled).</p><p>Customers: customer_id, customer_name, region.</p></details>
+<div class="split"></div><h3>Transformations</h3>
+<label class="toggle"><span>Trim whitespace<small>All text fields</small></span><input type="checkbox" data-option="trim" checked><i></i></label>
+<label class="toggle"><span>Normalize status<small>Lowercase categories</small></span><input type="checkbox" data-option="normalizeStatus" checked><i></i></label>
+<label class="toggle"><span>Quarantine invalids<small>Enforce required values</small></span><input type="checkbox" data-option="dropInvalid" checked><i></i></label>
+<label class="toggle"><span>Deduplicate keys<small>Keep first valid record</small></span><input type="checkbox" data-option="dedupe" checked><i></i></label>
+<label class="toggle"><span>Guard against fanout<small>Require unique customer keys</small></span><input type="checkbox" data-option="strictJoin" checked><i></i></label><div class="split"></div>
+<button class="primary" id="run">Run pipeline <span>→</span></button><p id="error" role="alert" aria-live="polite"></p>
+</aside>
+<div class="studio"><div class="panel-title"><span class="kicker">02</span><h2>Lineage graph</h2><span class="live-tag">SELECT A NODE</span></div>
+<div class="graph"><div class="graph-head"><span>INGEST</span><span>TRANSFORM</span><span>PUBLISH</span></div><div id="graph-nodes" class="graph-nodes"></div></div>
+<div class="panel-title inspect-title"><span class="kicker">03</span><h2 id="inspect-title">Inspect</h2><span class="live-tag" id="stage-label"></span></div>
+<div id="alerts"></div>
+<nav class="tabs" aria-label="Inspector"><button data-tab="preview" class="active">Data preview</button><button data-tab="profile">Column profile</button><button data-tab="changes">Step log</button><button data-tab="lineage">Column lineage</button><button data-tab="rejects">Quarantine</button></nav>
+<div id="inspector" aria-live="polite"></div>
+<div class="output"><div><strong>Take your work with you.</strong><small>Export the pipeline report or the resulting mart.</small></div><button id="export-report">Report JSON ↓</button><button id="export-mart">Mart CSV ↓</button></div></div></section>
+<footer><span>LINEAGELAB &nbsp; / &nbsp; EXPERIMENTAL DATA QUALITY STUDIO</span><span>Synthetic sample data • No server • No credentials</span></footer>
+</main><script type="module" src="./src/app.mjs"></script></body></html>

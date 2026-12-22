@@ -1,0 +1,14 @@
+{
+  "name": "lineagelab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "demo": "node scripts/serve.mjs",
+    "report": "node scripts/report.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

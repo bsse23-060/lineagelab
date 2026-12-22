@@ -1,0 +1,45 @@
+import {parseCSV,runPipeline,report,toSpreadsheetCSV,DEFAULT_OPTIONS} from './pipeline.mjs';
+const $=s=>document.querySelector(s);
+let sources={}, pipeline, selected='mart',tab='preview', filter='';
+const element=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
+const opts=()=>Object.fromEntries([...document.querySelectorAll('[data-option]')].map(e=>[e.dataset.option,e.checked]));
+async function reset(){
+ const [o,c]=await Promise.all(['orders','customers'].map(n=>fetch('./data/'+n+'.csv').then(r=>{if(!r.ok)throw Error('Sample unavailable');return r.text()})));
+ sources={orders:parseCSV(o),customers:parseCSV(c)};
+ for(const n of ['orders','customers']){$('#'+n+'-name').textContent=n+'.csv · sample';$('#'+n+'-file').value=''}
+ for(const e of document.querySelectorAll('[data-option]'))e.checked=DEFAULT_OPTIONS[e.dataset.option]; selected='mart';run();
+}
+function run(){try{pipeline=runPipeline(sources.orders,sources.customers,opts());$('#error').textContent='';render()}catch(e){$('#error').textContent=e.message;pipeline=null;$('#metrics').replaceChildren();$('#graph-nodes').replaceChildren();$('#alerts').replaceChildren();$('#inspector').replaceChildren(element('p','Fix the CSV or contract, then run again.','hint'));$('#export-report').disabled=true;$('#export-mart').disabled=true;}}
+function render(){
+ const p=pipeline,final=p.nodes.at(-1),original=p.nodes[0].profile;
+ const values=[['Input orders',original.rows,'Source records'],['Clean order records',p.join.leftRows,'After transforms'],['Quarantined',p.rejects.length,'Across both sources'],['Mart rows',p.join.error?'Blocked':p.join.outputRows,p.join.error?'Cardinality guard':p.join.unmatched+' unmatched']];
+ $('#metrics').replaceChildren(...values.map(([a,b,c])=>{const d=element('div',undefined,'metric');d.append(element('small',a),element('strong',b),element('span',c));return d}));
+ $('#graph-nodes').replaceChildren(...p.nodes.map(n=>{const b=element('button',undefined,'node '+(selected===n.id?'active ':'')+(n.id==='mart'?'mart ':'')+(n.error?'bad':''));b.setAttribute('aria-pressed',String(selected===n.id));b.dataset.node=n.id;b.append(element('small',n.parents.length?(n.id==='mart'?'LEFT JOIN':'CLEAN'):'SOURCE'),element('strong',n.label),element('span',n.error?'Blocked':n.profile.rows+' rows','rows'));b.onclick=()=>{selected=n.id;filter='';render()};return b}));
+ const node=p.nodes.find(n=>n.id===selected)||final;
+ $('#inspect-title').textContent='Inspect: '+node.label;$('#stage-label').textContent=node.id.replace('_',' ').toUpperCase();
+ const alert=node.error?node.error:node.id==='mart'?'Projected expansion: '+p.join.inputExpansion.toFixed(2)+'× · '+p.join.unmatched+' unmatched order record(s) · '+p.join.collisions.length+' colliding customer key(s).':node.profile.invalidCells+' invalid contract cells · '+node.profile.duplicateKeys.length+' duplicate key group(s) · '+node.profile.nullCells+' empty cells.';
+ $('#alerts').replaceChildren(element('div',alert,'alert '+(!node.error&&!node.profile.invalidCells&&!node.profile.duplicateKeys.length&&!p.join.collisions.length?'ok':'')));
+ for(const b of document.querySelectorAll('[data-tab]')){b.classList.toggle('active',b.dataset.tab===tab);b.setAttribute('aria-pressed',String(b.dataset.tab===tab))}
+ inspect(node);$('#export-report').disabled=false;$('#export-mart').disabled=Boolean(p.join.error);
+}
+function table(columns,rows){
+ const div=element('div',undefined,'table-scroll');const t=element('table');const thead=element('thead'),tr=element('tr');for(const c of columns)tr.append(element('th',c));thead.append(tr);const tbody=element('tbody');for(const r of rows){const row=element('tr');for(const v of r){const missing=v==null||v==='';row.append(element('td',missing?'∅':v,missing?'missing':''))}tbody.append(row)}t.append(thead,tbody);div.append(t);return div;
+}
+function inspect(n){
+ const box=$('#inspector');box.replaceChildren(); const p=pipeline;
+ if(tab==='preview'){const cap=element('div',undefined,'table-caption'),count=element('span'),search=element('input',undefined,'search');search.type='search';search.placeholder='Filter rows';search.value=filter;search.setAttribute('aria-label','Filter preview');cap.append(count,search);box.append(cap);
+ const out=element('div');box.append(out);
+ const draw=()=>{filter=search.value;const rows=n.dataset.rows.filter(r=>n.dataset.columns.some(c=>String(r[c]??'').toLowerCase().includes(filter.toLowerCase()))); count.textContent=rows.length+' matching · first '+Math.min(rows.length,100)+' shown';out.replaceChildren(table(n.dataset.columns,rows.slice(0,100).map(r=>n.dataset.columns.map(c=>r[c]))))};search.oninput=draw;draw();
+ }else if(tab==='profile'){box.append(table(['Column','Inferred type','Nulls','Distinct','Contract violations','Min','Max'],n.profile.fields.map(r=>[r.name,r.type,r.nulls,r.distinct,r.invalid,r.min,r.max])))}
+ else if(tab==='changes'){box.append(element('p','Upstream: '+(n.parents.join(', ')||'Original CSV'),'hint'),table(['Operation','Affected records / cells'],n.changes.map(r=>[r.label,r.count])))}
+ else if(tab==='lineage'){box.append(element('p','Output columns trace to explicit source fields. Derived values use named dependencies.','hint'),table(['Mart field','Source lineage'],Object.entries(p.lineage).map(([k,v])=>[k,v.join(' + ')])))}
+ else{box.append(element('p','Dropped records from both clean stages, with explicit reason.','hint'),table(['Stage','Source record','Key','Reason'],p.rejects.slice(0,100).map(r=>[r.stage,r.record,r.key,r.reason])))}
+}
+function download(text,name,mime){const a=element('a');const url=URL.createObjectURL(new Blob([text],{type:mime}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+for(const n of ['orders','customers'])$('#'+n+'-file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>2*1024*1024)throw Error('CSV must be at most 2 MB');sources[n]=parseCSV(await f.text());$('#'+n+'-name').textContent=f.name;run()}catch(err){$('#error').textContent=err.message}};
+$('#reset').onclick=()=>reset().catch(e=>$('#error').textContent=e.message);
+$('#run').onclick=run;
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;render()};
+$('#export-report').onclick=()=>download(JSON.stringify(report(pipeline),null,2),'lineagelab-report.json','application/json');
+$('#export-mart').onclick=()=>download(toSpreadsheetCSV(pipeline.nodes.at(-1).dataset),'lineagelab-mart.csv','text/csv');
+reset().catch(e=>$('#error').textContent=e.message);

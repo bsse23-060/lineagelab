@@ -1,0 +1,66 @@
+import json
+from pathlib import Path
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+import threading
+import os
+import shutil
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs): super().__init__(*args, directory=str(ROOT), **kwargs)
+    def log_message(self, *args): pass
+
+server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f'http://127.0.0.1:{server.server_port}'
+try:
+    with sync_playwright() as p:
+        chromium = os.getenv('CHROMIUM_PATH')
+        browser = p.chromium.launch(executable_path=chromium, args=['--no-sandbox']) if chromium else p.chromium.launch(args=['--no-sandbox'])
+        page=browser.new_page(viewport={'width':1440,'height':1000}, accept_downloads=True)
+        errors=[]
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(url,wait_until='networkidle')
+        expect(page.locator('[data-node="mart"] .rows')).to_have_text('11 rows')
+        expect(page.locator('#alerts')).to_contain_text('1 unmatched')
+        page.get_by_role('button',name='Column profile').click()
+        expect(page.get_by_role('columnheader',name='Contract violations')).to_be_visible()
+        page.get_by_role('button',name='Column lineage').click()
+        expect(page.get_by_text('orders.quantity + orders.unit_price',exact=True)).to_be_visible()
+        page.get_by_role('button',name='Quarantine').click()
+        expect(page.get_by_text('Duplicate key (first retained)').first).to_be_visible()
+        page.locator('[data-option="dedupe"]').uncheck()
+        page.get_by_role('button',name='Run pipeline').click()
+        expect(page.locator('#alerts')).to_contain_text('Join blocked')
+        expect(page.locator('#export-mart')).to_be_disabled()
+        page.locator('[data-option="strictJoin"]').uncheck()
+        page.locator('#run').click()
+        expect(page.locator('#alerts')).to_contain_text('1 colliding customer key')
+        expect(page.locator('#export-mart')).to_be_enabled()
+        page.locator('#reset').click()
+        expect(page.locator('[data-node="mart"] .rows')).to_have_text('11 rows')
+        page.get_by_role('button',name='Data preview').click()
+        page.get_by_role('searchbox',name='Filter preview').fill('C-999')
+        expect(page.locator('tbody tr')).to_have_count(1)
+        with page.expect_download() as pending:
+            page.locator('#export-report').click()
+        report = json.loads(Path(pending.value.path()).read_text())
+        assert report['join']['outputRows']==11 and report['join']['unmatched']==1 and len(report['rejections'])==7
+        with page.expect_download() as pending:
+            page.locator('#export-mart').click()
+        assert 'line_total,join_status' in Path(pending.value.path()).read_text()
+        page.get_by_role('searchbox',name='Filter preview').fill('')
+        if os.getenv('CAPTURE'):page.screenshot(path=str(ROOT/'docs/screenshot-desktop.png'),full_page=True)
+        page.locator('#orders-file').set_input_files({'name':'malformed.csv','mimeType':'text/csv','buffer':b'id,x\n1'})
+        expect(page.locator('#error')).to_contain_text('expected')
+        mobile=browser.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+        mobile.goto(url,wait_until='networkidle')
+        expect(mobile.locator('[data-node="mart"] .rows')).to_have_text('11 rows')
+        assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        if os.getenv('CAPTURE'):mobile.screenshot(path=str(ROOT/'docs/screenshot-mobile.png'),full_page=True)
+        assert not errors,errors
+        browser.close()
+        print('PASS: sample pipeline, profile, lineage, quarantine, fanout guard, exports, filtering, malformed upload, mobile layout')
+finally:
+    server.shutdown()
