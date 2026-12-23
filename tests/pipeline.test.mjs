@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {spawnSync} from 'node:child_process';import {tmpdir} from 'node:os';import path from 'node:path';
 import {parseCSV,profile,validValue,runPipeline,report,toCSV,toSpreadsheetCSV,CONTRACTS} from '../src/pipeline.mjs';
 const orders=parseCSV(fs.readFileSync(new URL('../data/orders.csv',import.meta.url),'utf8'));
 const customers=parseCSV(fs.readFileSync(new URL('../data/customers.csv',import.meta.url),'utf8'));
@@ -56,3 +56,22 @@ test('CSV-safe header neutralization preserves values even when escaped names co
  const csv=toSpreadsheetCSV({columns:['=x',"'=x"],rows:[{'=x':'first',"'=x":'second'}]});
  assert.equal(csv,"'=x,'=x\r\nfirst,second\r\n");
 });
+
+test('spreadsheet mitigation covers leading controls and compatibility-width formula prefixes',()=>{
+ const values=['\ttext','\rplain','\nplain','\uFF1D1+1',' \uFF0Btext','+12','-4.5','word'];
+ const csv=toSpreadsheetCSV({columns:['value'],rows:values.map(value=>({value}))});
+ const got=parseCSV(csv).rows.map(x=>x.value);
+ assert.deepEqual(got,[...values.slice(0,5).map(v=>"'"+v),...values.slice(5)]);
+})
+test('CLI cannot overwrite input or clobber one output with the other',()=>{
+ const dir=fs.mkdtempSync(path.join(tmpdir(),'lineagelab-cli-'))
+ try{
+  const a=path.join(dir,'orders.csv'),b=path.join(dir,'customers.csv'),o=path.join(dir,'out.json')
+  fs.writeFileSync(a,toCSV(orders));fs.writeFileSync(b,toCSV(customers));
+  const before=fs.readFileSync(a,'utf8'),cli=(...args)=>spawnSync(process.execPath,['scripts/report.mjs',...args],{encoding:'utf8'})
+  for(const args of [[a,b,a,o],[a,b,o,o]]){const x=cli(...args);assert.equal(x.status,1);assert.match(x.stderr,/distinct/);assert.equal(fs.readFileSync(a,'utf8'),before);assert.equal(fs.existsSync(o),false)}
+  assert.equal(cli(a,b,o,path.join(dir,'mart.csv')).status,0)
+  fs.writeFileSync(a,'x'.repeat(2*1024*1024+1));
+  assert.match(cli(a,b,o,path.join(dir,'mart.csv')).stderr,/2 MiB/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+})

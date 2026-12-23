@@ -96,7 +96,7 @@ export function toCSV(ds){const escape=v=>{const s=v==null?'':String(v);return /
 
 // Prevent spreadsheet formula evaluation for text in exported mart files.
 export function toSpreadsheetCSV(ds){
- const neutralize=v=>typeof v==='string'&&/^[\s]*[=+@-]/.test(v)&&!number(v)?"'"+v:v;
+ const neutralize=v=>typeof v==='string'&&!number(v)&&(/^[\s]*[=+@-]/.test(v.normalize('NFKC'))||/^[\s]*[\t\r\n]/.test(v))?"'"+v:v;
  const escape=v=>{const s=v==null?'':String(neutralize(v));return /[",\r\n]/.test(s)?'"'+s.replaceAll('"','""')+'"':s};
  return [ds.columns.map(escape).join(','),...ds.rows.map(r=>ds.columns.map(c=>escape(r[c])).join(','))].join('\r\n')+'\r\n';
 }
