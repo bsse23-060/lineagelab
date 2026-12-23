@@ -18,7 +18,8 @@ async function reset(){
  for(const n of ['orders','customers']){$('#'+n+'-name').textContent=n+'.csv · sample';$('#'+n+'-file').value=''}
  for(const e of document.querySelectorAll('[data-option]'))e.checked=DEFAULT_OPTIONS[e.dataset.option]; selected='mart';tab='preview';filter='';run();
 }
-function run(){try{pipeline=runPipeline(sources.orders,sources.customers,opts());dirty=false;$('#run-state').textContent='Results reflect the current inputs and settings.';$('#error').textContent='';render()}catch(e){dirty=true;$('#run-state').textContent='No current result. Correct the input and rerun.';$('#error').textContent=e.message;pipeline=null;$('#metrics').replaceChildren();$('#graph-nodes').replaceChildren();$('#alerts').replaceChildren();$('#inspector').replaceChildren(element('p','Fix the CSV or contract, then run again.','hint'));$('#export-report').disabled=true;$('#export-mart').disabled=true;}}
+function publish(result){pipeline=result;dirty=false;$('#run-state').textContent='Results reflect the current inputs and settings.';$('#error').textContent='';render()}
+function run(){try{publish(runPipeline(sources.orders,sources.customers,opts()))}catch(e){dirty=true;$('#run-state').textContent='No current result. Correct the input and rerun.';$('#error').textContent=e.message;pipeline=null;$('#metrics').replaceChildren();$('#graph-nodes').replaceChildren();$('#alerts').replaceChildren();$('#inspector').replaceChildren(element('p','Fix the CSV or contract, then run again.','hint'));$('#export-report').disabled=true;$('#export-mart').disabled=true;}}
 function render(){
  const p=pipeline,final=p.nodes.at(-1),original=p.nodes[0].profile;
  const values=[['Input orders',original.rows,'Source records'],['Clean order records',p.join.leftRows,'After transforms'],['Quarantined',p.rejects.length,'Across both sources'],['Mart rows',p.join.error?'Blocked':p.join.outputRows,p.join.error?'Cardinality guard':p.join.unmatched+' unmatched']];
@@ -62,7 +63,10 @@ for(const n of ['orders','customers'])$('#'+n+'-file').onchange=e=>{
  load(async()=>{try{
   if(f.size>2*1024*1024)throw Error('CSV must be at most 2 MB')
   const parsed=parseCSV(await f.text())
-  sources[n]=parsed;$('#'+n+'-name').textContent=f.name;run()
+  // Validate the proposed pair before replacing any active input.
+  const candidate={...sources,[n]:parsed}
+  const result=runPipeline(candidate.orders,candidate.customers,opts())
+  sources=candidate;$('#'+n+'-name').textContent=f.name;publish(result)
  }finally{e.target.value=''}})
 }
 for(const e of document.querySelectorAll('[data-option]'))e.onchange=markDirty
