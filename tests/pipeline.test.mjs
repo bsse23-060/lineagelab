@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {spawnSync} from 'node:child_process';import {tmpdir} from 'node:os';import path from 'node:path';
-import {parseCSV,profile,validValue,runPipeline,report,toCSV,toSpreadsheetCSV,CONTRACTS} from '../src/pipeline.mjs';
+import {parseCSV,profile,validValue,decimalLineTotal,runPipeline,report,toCSV,toSpreadsheetCSV,CONTRACTS} from '../src/pipeline.mjs';
 const orders=parseCSV(fs.readFileSync(new URL('../data/orders.csv',import.meta.url),'utf8'));
 const customers=parseCSV(fs.readFileSync(new URL('../data/customers.csv',import.meta.url),'utf8'));
 test('quoted commas, escaped quotes, CRLF, newlines and BOM parse',()=>{const d=parseCSV('\uFEFFa,b\r\n1,"hello, ""world""\nnext"\r\n');assert.deepEqual(d.rows,[{a:'1',b:'hello, "world"\nnext'}]);assert.deepEqual(parseCSV(toCSV(d)),d)});
@@ -75,3 +75,21 @@ test('CLI cannot overwrite input or clobber one output with the other',()=>{
   assert.match(cli(a,b,o,path.join(dir,'mart.csv')).stderr,/2 MiB/);
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 })
+
+test('currency totals use decimal half-up rounding, not binary floating point',()=>{
+ assert.equal(decimalLineTotal('1','1.005'),1.01);
+ assert.equal(decimalLineTotal('3','0.335'),1.01);
+ assert.equal(decimalLineTotal('7','1.25e-1'),0.88);
+ assert.equal(decimalLineTotal('100e-2','12.3400'),12.34);
+ assert.equal(decimalLineTotal('2','3e-400'),0);
+ assert.equal(decimalLineTotal('2','1e20'),null);
+ assert.equal(decimalLineTotal('0.99999999999999999','5'),null);
+ assert.equal(validValue('-1e-400','nonnegativeNumber'),false);
+ assert.equal(validValue('9007199254740990.9','positiveInteger'),false);
+ const p=runPipeline(parseCSV('order_id,customer_id,order_date,quantity,unit_price,status\nI,C,2026-12-01,3,0.335,paid'),parseCSV('customer_id,customer_name,region\nC,Customer,West'));
+ assert.equal(p.nodes.at(-1).dataset.rows[0].line_total,1.01);
+});
+test('CSV parser rejects oversized record and column counts during parsing',()=>{
+ assert.throws(()=>parseCSV('x\n'+'v\n'.repeat(10001)),/10,000 records/);
+ assert.throws(()=>parseCSV(Array.from({length:65},(_,i)=>'f'+i).join(',')),/64 columns/);
+});
