@@ -1,4 +1,4 @@
-import {parseCSV,runPipeline,report,toSpreadsheetCSV,DEFAULT_OPTIONS} from './pipeline.mjs';
+import {parseCSV,runPipeline,report,toSpreadsheetCSV,DEFAULT_OPTIONS,filterQuarantine,quarantineCSV} from './pipeline.mjs';
 const $=s=>document.querySelector(s);
 let sources={}, pipeline, selected='mart',tab='preview', filter='', dirty=true, busy=false;
 const element=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
@@ -8,6 +8,7 @@ function syncControls(){
  for(const e of document.querySelectorAll('[data-option]'))e.disabled=busy
  $('#export-report').disabled=busy||dirty||!pipeline
  $('#export-mart').disabled=busy||dirty||!pipeline||Boolean(pipeline?.join.error)
+ const quarantineExport=$('#export-quarantine');if(quarantineExport)quarantineExport.disabled=busy||dirty||!pipeline||quarantineExport.dataset.empty==='true';
 }
 function markDirty(){
  dirty=true;$('#run-state').textContent='Settings changed. Run the pipeline to refresh the displayed results and unlock exports.';syncControls()
@@ -49,7 +50,16 @@ function inspect(n){
  const out=element('div');box.append(element('p','Trace each mart row to its original source record, excluding the CSV header. A blank customer record means the left join found no match.','hint'),cap,out);
  const draw=()=>{const q=search.value.toLowerCase();const rows=p.rowLineage.filter(r=>[r.orderId,r.customerId].some(v=>String(v).toLowerCase().includes(q)));count.textContent=rows.length+' matching / first '+Math.min(100,rows.length)+' shown';out.replaceChildren(table(['Mart record','Order record','Customer record','Order ID','Customer ID','Join status'],rows.slice(0,100).map(r=>[r.martRecord,r.orderRecord,r.customerRecord,r.orderId,r.customerId,r.joinStatus])))};
  search.oninput=draw;draw();
- }else{box.append(element('p','Dropped records from both clean stages. Source record numbers exclude the header; duplicate rows point to the retained source record.','hint'),table(['Stage','Source record','Retained record','Key','Reason'],p.rejects.slice(0,100).map(r=>[r.stage,r.record,r.retainedRecord??null,r.key,r.reason])))}
+ }else{
+ const cap=element('div',undefined,'table-caption'),count=element('span'),search=element('input',undefined,'search'),stage=element('select'),exportButton=element('button','Matching quarantine CSV ↓');
+ search.type='search';search.placeholder='Filter key, reason or record';search.setAttribute('aria-label','Filter quarantine');
+ stage.setAttribute('aria-label','Quarantine stage');for(const [value,label] of [['all','All stages'],['Orders clean','Orders'],['Customers clean','Customers']]){const option=element('option',label);option.value=value;stage.append(option)}
+ exportButton.id='export-quarantine';exportButton.type='button';
+ const out=element('div');cap.append(count,search,stage,exportButton);box.append(element('p','Dropped records from both clean stages. Source record numbers exclude the header; duplicate rows point to the retained source record. Export includes all matching records, not just the first 100 shown.','hint'),cap,out);
+ let matching=[];
+ const draw=()=>{matching=filterQuarantine(p.rejects,search.value,stage.value);count.textContent=matching.length+' matching / '+p.rejects.length+' total · first '+Math.min(100,matching.length)+' shown';out.replaceChildren(table(['Stage','Source record','Retained record','Key','Reason'],matching.slice(0,100).map(r=>[r.stage,r.record,r.retainedRecord??null,r.key,r.reason])));exportButton.dataset.empty=String(!matching.length);syncControls()};
+ search.oninput=draw;stage.onchange=draw;exportButton.onclick=()=>{if(!exportButton.disabled)download(quarantineCSV(matching),'lineagelab-quarantine.csv','text/csv')};draw();
+ }
 }
 function download(text,name,mime){const a=element('a');const url=URL.createObjectURL(new Blob([text],{type:mime}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 async function load(task){

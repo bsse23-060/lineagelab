@@ -105,3 +105,5 @@ QA boundary: the CLI rejects output paths that alias an input or the other outpu
 
 
 Browser imports are transactional: malformed CSV or files missing required columns are rejected without discarding the previous input or its valid results. Correct the file and upload again.
+
+Quarantine triage: filter by source stage and search record numbers, record keys or rejection reasons. Export all matching records as spreadsheet-safe CSV (including the retained source record for duplicates), beyond the 100-row preview cap. Export remains disabled when settings are stale or no records match.

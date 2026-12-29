@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {spawnSync} from 'node:child_process';import {tmpdir} from 'node:os';import path from 'node:path';
-import {parseCSV,profile,validValue,decimalLineTotal,runPipeline,report,toCSV,toSpreadsheetCSV,CONTRACTS} from '../src/pipeline.mjs';
+import {parseCSV,profile,validValue,decimalLineTotal,runPipeline,report,toCSV,toSpreadsheetCSV,filterQuarantine,quarantineCSV,CONTRACTS} from '../src/pipeline.mjs';
 const orders=parseCSV(fs.readFileSync(new URL('../data/orders.csv',import.meta.url),'utf8'));
 const customers=parseCSV(fs.readFileSync(new URL('../data/customers.csv',import.meta.url),'utf8'));
 test('quoted commas, escaped quotes, CRLF, newlines and BOM parse',()=>{const d=parseCSV('\uFEFFa,b\r\n1,"hello, ""world""\nnext"\r\n');assert.deepEqual(d.rows,[{a:'1',b:'hello, "world"\nnext'}]);assert.deepEqual(parseCSV(toCSV(d)),d)});
@@ -92,4 +92,14 @@ test('currency totals use decimal half-up rounding, not binary floating point',(
 test('CSV parser rejects oversized record and column counts during parsing',()=>{
  assert.throws(()=>parseCSV('x\n'+'v\n'.repeat(10001)),/10,000 records/);
  assert.throws(()=>parseCSV(Array.from({length:65},(_,i)=>'f'+i).join(',')),/64 columns/);
+});
+
+test('quarantine filters by stage and reason and exports beyond preview limit',()=>{
+ const p=runPipeline(orders,customers);
+ const match=filterQuarantine(p.rejects,' DUPLICATE ','Customers clean');
+ assert.equal(match.length,1);assert.equal(match[0].key,'C-002');
+ const records=Array.from({length:237},(_,i)=>({stage:'Orders clean',record:i+1,key:i===0?'=2+2':'K-'+i,reason:'Invalid: quantity'}));
+ const result=parseCSV(quarantineCSV(filterQuarantine(records,'invalid','Orders clean')));
+ assert.equal(result.rows.length,237);assert.equal(result.rows[0].key,"'=2+2");assert.equal(result.rows.at(-1).record,'237');
+ assert.deepEqual(filterQuarantine(records,'invalid','Customers clean'),[]);
 });

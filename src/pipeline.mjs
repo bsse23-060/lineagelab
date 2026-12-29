@@ -131,3 +131,12 @@ export function toSpreadsheetCSV(ds){
  const escape=v=>{const s=v==null?'':String(neutralize(v));return /[",\r\n]/.test(s)?'"'+s.replaceAll('"','""')+'"':s};
  return [ds.columns.map(escape).join(','),...ds.rows.map(r=>ds.columns.map(c=>escape(r[c])).join(','))].join('\r\n')+'\r\n';
 }
+
+// Quarantine analysis is independent of the 100-row browser preview limit.
+export function filterQuarantine(rejections,query='',stage='all'){
+ const q=String(query).trim().toLowerCase();
+ return rejections.filter(r=>(stage==='all'||r.stage===stage)&&[r.stage,r.record,r.retainedRecord,r.key,r.reason].some(v=>String(v??'').toLowerCase().includes(q)));
+}
+export function quarantineCSV(rejections){
+ return toSpreadsheetCSV({columns:['stage','record','retainedRecord','key','reason'],rows:rejections});
+}
