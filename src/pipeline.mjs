@@ -6,8 +6,8 @@ const VALID_STATUSES = new Set(['paid','pending','cancelled']);
 export function parseCSV(text){
   const records=[]; let row=[], field='', quote=false, afterQuote=false;
   text=String(text).replace(/^\uFEFF/,'');
-  const pushField=()=>{row.push(field);field='';afterQuote=false};
-  const pushRow=()=>{const hasRecord=row.length>0||field.length>0||afterQuote;pushField();if(hasRecord)records.push(row);row=[]};
+  const pushField=()=>{if(row.length>=64)throw Error('At most 64 columns supported');row.push(field);field='';afterQuote=false};
+  const pushRow=()=>{const hasRecord=row.length>0||field.length>0||afterQuote;pushField();if(hasRecord){if(row.length>64)throw Error('At most 64 columns supported');if(records.length>=10001)throw Error('At most 10,000 records supported');records.push(row);}row=[]};
   for(let i=0;i<text.length;i++){
     const c=text[i];
     if(quote){if(c==='"'){if(text[i+1]==='"'){field+='"';i++}else{quote=false;afterQuote=true}}else field+=c;continue}
@@ -30,14 +30,46 @@ export function parseCSV(text){
 }
 const isBlank=x=>x===null||x===undefined||String(x).trim()==='';
 const number=x=>!isBlank(x)&&/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(String(x))&&Number.isFinite(Number(x));
+// Parse the decimal lexeme to distinguish actual integral values from numbers
+// that merely rounded to integers in IEEE-754.
+function decimalParts(value){
+ const [mantissa,exp='0']=String(value).toLowerCase().split('e');
+ const unsigned=mantissa.replace(/^[+-]/,''),[whole,fraction='']=unsigned.split('.');
+ const digits=(whole+fraction).replace(/^0+/,'')||'0';
+ const trailing=digits.length-digits.replace(/0+$/,'').length;
+ return {negative:mantissa.startsWith('-')&&digits!=='0',digits,shift:Number(exp)-fraction.length,trailing};
+}
+function exactInteger(value){
+ const p=decimalParts(value);
+ return p.digits==='0'||p.shift>=-p.trailing;
+}
+export function decimalLineTotal(quantity,price){
+ if(!validValue(quantity,'positiveInteger')||!validValue(price,'nonnegativeNumber'))return null;
+ const p=decimalParts(price);
+ if(p.digits==='0')return 0;
+ // The normalized significant digits are bounded before creating a BigInt.
+ const digits=p.digits.replace(/0+$/,''),shift=p.shift+p.trailing+2;
+ if(digits.length>128)return null;
+ let cents=BigInt(digits)*BigInt(Number(quantity));
+ if(shift>=0){
+  if(!Number.isFinite(shift)||String(cents).length+shift>16)return null;
+  cents*=10n**BigInt(shift);
+ }else{
+  const places=-shift;
+  if(places>String(cents).length)return 0;
+  const divisor=10n**BigInt(places);
+  cents=(cents+divisor/2n)/divisor; // nonnegative, round half up
+ }
+ return cents<=BigInt(Number.MAX_SAFE_INTEGER)?Number(cents)/100:null;
+}
 function validDate(x){if(!/^\d{4}-\d{2}-\d{2}$/.test(x))return false;const d=new Date(x+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===x}
 export function validValue(v,t){
  if(isBlank(v))return false;
  if(t==='string')return true;
  if(t==='date')return validDate(String(v));
  if(t==='status')return VALID_STATUSES.has(v);
- if(t==='positiveInteger')return number(v)&&Number(v)>0&&Number.isSafeInteger(Number(v));
- if(t==='nonnegativeNumber')return number(v)&&Number(v)>=0;
+ if(t==='positiveInteger')return number(v)&&Number(v)>0&&Number.isSafeInteger(Number(v))&&exactInteger(v);
+ if(t==='nonnegativeNumber')return number(v)&&!decimalParts(v).negative;
  return true;
 }
 export function profile(dataset,contract={},key){
@@ -82,8 +114,7 @@ export function runPipeline(orders,customers,opts={}){
  if(collisions.length&&options.strictJoin)error='Join blocked: customer key is not unique. Enable deduplication or disable the guard to inspect fanout.';
  else if(fanout>50000)error='Join blocked: projected output exceeds 50,000 rows.';
  else for(const r of oc.data.rows){const matches=groups.get(r.customer_id)||[];if(!matches.length)unmatched++;for(const m of matches.length?matches:[null]){
- const cents=Number(r.quantity)*Number(r.unit_price)*100;
- const total=validValue(r.quantity,'positiveInteger')&&validValue(r.unit_price,'nonnegativeNumber')&&Number.isFinite(cents)&&Math.abs(cents)<=Number.MAX_SAFE_INTEGER?Math.round(cents)/100:null;
+ const total=decimalLineTotal(r.quantity,r.unit_price);
  rowLineage.push({martRecord:joined.rows.length+1,orderRecord:oc.records.get(r),customerRecord:m?cc.records.get(m):null,orderId:r.order_id??'',customerId:r.customer_id??'',joinStatus:m?'matched':'unmatched'});
  joined.rows.push(Object.fromEntries(col.map(k=>[k,k==='customer_name'||k==='region'?m?.[k]??null:k==='line_total'?total:k==='join_status'?m?'matched':'unmatched':r[k]])));
  }}
