@@ -88,6 +88,14 @@ try:
         expect(page.locator('[data-node="mart"] .rows')).to_have_text('1 rows')
         with page.expect_download() as pending: page.locator('#export-mart').click()
         assert ',1.01,unmatched' in Path(pending.value.path()).read_text()
+        page.locator('#orders-file').set_input_files({'name':'large-cent-orders.csv','mimeType':'text/csv','buffer':b'order_id,customer_id,order_date,quantity,unit_price,status\nI,C-999,2026-12-01,1,90071992547409.82,paid\nJ,C-999,2026-12-01,1,90071992547409.90,paid'})
+        expect(page.locator('[data-node="mart"] .rows')).to_have_text('2 rows')
+        expect(page.locator('#alerts')).to_contain_text('1 line total(s) unavailable')
+        expect(page.locator('#alerts .alert')).not_to_have_class('alert ok')
+        with page.expect_download() as pending: page.locator('#export-mart').click()
+        import csv
+        with Path(pending.value.path()).open(newline='') as f:
+            assert [r['line_total'] for r in csv.DictReader(f)] == ['', '90071992547409.9']
         many = 'order_id,customer_id,order_date,quantity,unit_price,status\n' + '\n'.join(f'R-{i},C-999,2026-12-01,0,1,paid' for i in range(237))
         page.locator('#orders-file').set_input_files({'name':'many-rejects.csv','mimeType':'text/csv','buffer':many.encode()})
         page.get_by_role('button',name='Quarantine').click()

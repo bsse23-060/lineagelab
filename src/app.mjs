@@ -28,8 +28,9 @@ function render(){
  $('#graph-nodes').replaceChildren(...p.nodes.map(n=>{const b=element('button',undefined,'node '+(selected===n.id?'active ':'')+(n.id==='mart'?'mart ':'')+(n.error?'bad':''));b.setAttribute('aria-pressed',String(selected===n.id));b.dataset.node=n.id;b.append(element('small',n.parents.length?(n.id==='mart'?'LEFT JOIN':'CLEAN'):'SOURCE'),element('strong',n.label),element('span',n.error?'Blocked':n.profile.rows+' rows','rows'));b.onclick=()=>{selected=n.id;filter='';render()};return b}));
  const node=p.nodes.find(n=>n.id===selected)||final;
  $('#inspect-title').textContent='Inspect: '+node.label;$('#stage-label').textContent=node.id.replace('_',' ').toUpperCase();
- const alert=node.error?node.error:node.id==='mart'?'Projected expansion: '+p.join.inputExpansion.toFixed(2)+'× · '+p.join.unmatched+' unmatched order record(s) · '+p.join.collisions.length+' colliding customer key(s).':node.profile.invalidCells+' invalid contract cells · '+node.profile.duplicateKeys.length+' duplicate key group(s) · '+node.profile.nullCells+' empty cells.';
- $('#alerts').replaceChildren(element('div',alert,'alert '+(!node.error&&!node.profile.invalidCells&&!node.profile.duplicateKeys.length&&!p.join.collisions.length?'ok':'')));
+ const missingTotals=node.id==='mart'?node.profile.fields.find(f=>f.name==='line_total')?.nulls??0:0;
+ const alert=node.error?node.error:node.id==='mart'?'Projected expansion: '+p.join.inputExpansion.toFixed(2)+'× · '+p.join.unmatched+' unmatched order record(s) · '+p.join.collisions.length+' colliding customer key(s).'+(missingTotals?' · '+missingTotals+' line total(s) unavailable (invalid or outside exact cent precision).':''):node.profile.invalidCells+' invalid contract cells · '+node.profile.duplicateKeys.length+' duplicate key group(s) · '+node.profile.nullCells+' empty cells.';
+ $('#alerts').replaceChildren(element('div',alert,'alert '+(!node.error&&!node.profile.invalidCells&&!node.profile.duplicateKeys.length&&!p.join.collisions.length&&!missingTotals?'ok':'')));
  for(const b of document.querySelectorAll('[data-tab]')){b.classList.toggle('active',b.dataset.tab===tab);b.setAttribute('aria-pressed',String(b.dataset.tab===tab))}
  inspect(node);syncControls();
 }

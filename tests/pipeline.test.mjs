@@ -103,3 +103,21 @@ test('quarantine filters by stage and reason and exports beyond preview limit',(
  assert.equal(result.rows.length,237);assert.equal(result.rows[0].key,"'=2+2");assert.equal(result.rows.at(-1).record,'237');
  assert.deepEqual(filterQuarantine(records,'invalid','Customers clean'),[]);
 });
+
+test('large safe-cent totals never serialize to a different cent',()=>{
+ // Independent exact decimal display oracle around the highest safe cent.
+ for(let cents=9007199254740800n;cents<=9007199254740991n;cents++){
+  const exact=(cents/100n)+'.'+String(cents%100n).padStart(2,'0');
+  const canonical=exact.replace(/0+$/,'').replace(/\.$/,'');
+  const actual=decimalLineTotal('1',exact);
+  if(String(Number(exact))===canonical)assert.equal(String(actual),canonical,exact);
+  else assert.equal(actual,null,exact);
+ }
+ assert.equal(decimalLineTotal('1','90071992547409.82'),null);
+ assert.equal(decimalLineTotal('1','90071992547409.90'),90071992547409.9);
+ assert.equal(decimalLineTotal('2','45035996273704.91'),null);
+ const ds=parseCSV('order_id,customer_id,order_date,quantity,unit_price,status\nI,C-999,2026-12-01,1,90071992547409.82,paid\nJ,C-999,2026-12-01,1,90071992547409.90,paid');
+ const mart=runPipeline(ds,customers).nodes.at(-1);
+ assert.equal(mart.profile.fields.find(f=>f.name==='line_total').nulls,1);
+ assert.deepEqual(parseCSV(toSpreadsheetCSV(mart.dataset)).rows.map(r=>r.line_total),['','90071992547409.9']);
+});

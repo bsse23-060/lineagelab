@@ -60,7 +60,13 @@ export function decimalLineTotal(quantity,price){
   const divisor=10n**BigInt(places);
   cents=(cents+divisor/2n)/divisor; // nonnegative, round half up
  }
- return cents<=BigInt(Number.MAX_SAFE_INTEGER)?Number(cents)/100:null;
+ if(cents>BigInt(Number.MAX_SAFE_INTEGER))return null;
+ // A safe integer in cents is not necessarily a safe decimal display number.
+ // At large magnitudes, neighboring cent values can serialize identically.
+ const whole=cents/100n,fraction=String(cents%100n).padStart(2,'0').replace(/0+$/,'');
+ const exact=String(whole)+(fraction?'.'+fraction:'');
+ const amount=Number(exact);
+ return String(amount)===exact?amount:null;
 }
 function validDate(x){if(!/^\d{4}-\d{2}-\d{2}$/.test(x))return false;const d=new Date(x+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===x}
 export function validValue(v,t){
